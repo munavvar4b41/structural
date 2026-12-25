@@ -24,16 +24,24 @@ enum UserRole: string
     }
 
     /**
-     * Whether this role may edit org-wide company settings (Spatie).
+     * Whether this role may view or edit org-wide company settings (Spatie).
      */
     public function canManageCompanySettings(): bool
     {
-        return $this === self::SuperAdmin || $this === self::Admin;
+        return $this === self::SuperAdmin;
+    }
+
+    /**
+     * Whether this role may manage leave emails, careers emails, and task tags.
+     */
+    public function canManageAdminSettings(): bool
+    {
+        return $this === self::SuperAdmin;
     }
 
     public function canManageCareers(): bool
     {
-        return $this->canManageCompanySettings();
+        return $this === self::SuperAdmin || $this === self::Admin;
     }
 
     /**
@@ -49,7 +57,7 @@ enum UserRole: string
      */
     public function canManageUsers(): bool
     {
-        return $this->canManageCompanySettings();
+        return $this === self::SuperAdmin || $this === self::Admin;
     }
 
     public function canManageProjects(): bool
@@ -105,10 +113,36 @@ enum UserRole: string
             return self::cases();
         }
 
-        return array_values(array_filter(
-            self::cases(),
-            fn (self $role): bool => $role !== self::SuperAdmin,
-        ));
+        if ($actor->role === self::Admin) {
+            return [self::TeamHead, self::Staff, self::Client];
+        }
+
+        return [];
+    }
+
+    /**
+     * Roles the actor may use when filtering the user directory.
+     *
+     * @return list<self>
+     */
+    public static function filterableRolesForActor(User $actor): array
+    {
+        if (! $actor->canManageUsers()) {
+            return [];
+        }
+
+        return self::cases();
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function filterableRoleValuesForActor(User $actor): array
+    {
+        return array_map(
+            static fn (self $role): string => $role->value,
+            self::filterableRolesForActor($actor),
+        );
     }
 
     /**

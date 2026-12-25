@@ -13,7 +13,9 @@ use App\Models\User;
  * the project lead, and other internal roles get full task management on that project.
  *
  * Task creation is limited to delivery roles: staff and team heads on the project's teams, the
- * designated project lead, and company admins. Clients and other viewers cannot create tasks.
+ * designated project lead, and company admins. A client may create tasks on their own project
+ * when that client is allowed to create tasks and the project is not restricted, then edit and
+ * delete those tasks until staff take them.
  */
 class ProjectTaskPolicy
 {
@@ -29,7 +31,7 @@ class ProjectTaskPolicy
         }
 
         if ($actor->isClient()) {
-            return false;
+            return $this->clientCanCreateTasksOnProject($actor, $project);
         }
 
         if (in_array($actor->role, [UserRole::SuperAdmin, UserRole::Admin], true)) {
@@ -56,7 +58,7 @@ class ProjectTaskPolicy
         }
 
         if ($actor->isClient()) {
-            return false;
+            return $this->clientCanManageOwnUntakenTask($actor, $task);
         }
 
         if ($actor->role === UserRole::Staff) {
@@ -82,7 +84,7 @@ class ProjectTaskPolicy
         }
 
         if ($actor->isClient()) {
-            return false;
+            return $this->clientCanManageOwnUntakenTask($actor, $task);
         }
 
         if ($actor->role === UserRole::Staff) {
@@ -145,5 +147,23 @@ class ProjectTaskPolicy
         }
 
         return $project->lead_user_id === $actor->id;
+    }
+
+    private function clientCanCreateTasksOnProject(User $actor, Project $project): bool
+    {
+        return $actor->can_create_tasks && $project->client_can_create_tasks;
+    }
+
+    private function clientCanManageOwnUntakenTask(User $actor, ProjectTask $task): bool
+    {
+        if (! $this->clientCanCreateTasksOnProject($actor, $task->project)) {
+            return false;
+        }
+
+        if ($task->created_by_user_id !== $actor->id) {
+            return false;
+        }
+
+        return ! $task->staffHasTaken();
     }
 }

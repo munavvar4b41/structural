@@ -109,7 +109,7 @@ class TaskController extends Controller
                 'tags',
                 'project:id,name,code,estimation_required',
             ])
-            ->withCount('children')
+            ->withCount(['children', 'timeEntries'])
             ->get();
 
         $tasks = $this->tasksWithDepthByProject($tasksCollection, $actor);

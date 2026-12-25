@@ -11,6 +11,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
     create as usersCreate,
     index as usersIndex,
@@ -34,6 +35,8 @@ type Props = {
 const props = defineProps<Props>();
 
 const roleId = ref(props.assignableRoles[0]?.value ?? '');
+const canCreateTasks = ref(false);
+const isClientRole = computed(() => roleId.value === 'client');
 const primaryTeamId = ref(
     props.teams[0] !== undefined ? String(props.teams[0].value) : '',
 );
@@ -74,6 +77,7 @@ defineOptions({
 
         <Form v-bind="UserController.store.form()" class="flex max-w-xl flex-col gap-8"
             v-slot="{ errors, processing, recentlySuccessful }">
+            <input type="hidden" name="can_create_tasks" :value="isClientRole && canCreateTasks ? '1' : '0'" />
             <GlassCard class="p-6">
                 <div class="mb-6 space-y-1">
                     <h2 class="text-lg font-semibold">Account</h2>
@@ -94,6 +98,17 @@ defineOptions({
                         <FormSelect id="role" name="role" v-model="roleId" required placeholder="Select role"
                             :options="assignableRoles" />
                         <InputError :message="errors.role" />
+                    </div>
+                    <div v-if="isClientRole" class="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+                        <div class="space-y-1">
+                            <Label for="can-create-tasks">Can create tasks</Label>
+                            <p class="text-sm text-muted-foreground">
+                                Allow this client to create, assign, edit, and delete tasks
+                                on their projects until staff start work.
+                            </p>
+                            <InputError :message="errors.can_create_tasks" />
+                        </div>
+                        <Switch id="can-create-tasks" v-model="canCreateTasks" />
                     </div>
                     <div class="grid gap-2">
                         <Label for="primary_team_id">Primary team</Label>

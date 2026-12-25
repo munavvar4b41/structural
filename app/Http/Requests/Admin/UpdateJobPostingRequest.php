@@ -9,6 +9,7 @@ use App\Models\Team;
 use App\Support\TipTapDocument;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class UpdateJobPostingRequest extends FormRequest
@@ -31,6 +32,10 @@ class UpdateJobPostingRequest extends FormRequest
 
         if ($this->has('team_id') && $this->input('team_id') === '') {
             $merge['team_id'] = null;
+        }
+
+        if ($this->has('slug')) {
+            $merge['slug'] = Str::slug((string) $this->input('slug'));
         }
 
         foreach (['description', 'requirements'] as $field) {
@@ -64,6 +69,13 @@ class UpdateJobPostingRequest extends FormRequest
         $jobPosting = $this->route('job_posting');
 
         return [
+            'slug' => [
+                'required',
+                'string',
+                'max:255',
+                'alpha_dash',
+                Rule::unique(JobPosting::class, 'slug')->ignore($jobPosting->id),
+            ],
             'title' => ['required', 'string', 'max:255'],
             'team_id' => ['nullable', 'integer', Rule::exists(Team::class, 'id')],
             'location' => ['required', 'string', 'max:255'],

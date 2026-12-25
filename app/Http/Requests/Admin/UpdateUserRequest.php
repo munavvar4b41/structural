@@ -29,6 +29,11 @@ class UpdateUserRequest extends FormRequest
         if ($this->input('password') === '') {
             $this->merge(['password' => null]);
         }
+
+        $this->merge([
+            'can_create_tasks' => $this->input('role') === UserRole::Client->value
+                && $this->boolean('can_create_tasks'),
+        ]);
     }
 
     /**
@@ -50,6 +55,7 @@ class UpdateUserRequest extends FormRequest
             'primary_team_id' => ['required', 'integer', Rule::exists(Team::class, 'id')],
             'team_ids' => ['nullable', 'array'],
             'team_ids.*' => ['integer', 'distinct', Rule::exists(Team::class, 'id')],
+            'can_create_tasks' => ['required', 'boolean'],
         ];
     }
 

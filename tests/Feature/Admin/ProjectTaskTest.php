@@ -51,6 +51,11 @@ class ProjectTaskTest extends TestCase
         return ['team' => $team, 'head' => $head, 'client' => $client, 'project' => $project];
     }
 
+    private function allowClientToCreateTasks(User $client): void
+    {
+        $client->forceFill(['can_create_tasks' => true])->save();
+    }
+
     public function test_team_head_can_view_tasks_index(): void
     {
         extract($this->projectWithTeamHead());
@@ -288,7 +293,10 @@ class ProjectTaskTest extends TestCase
         $this->actingAs($client)
             ->get(route('admin.projects.tasks.show', [$project, $task]))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('admin/projects/tasks/Show'));
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/projects/tasks/Show')
+                ->where('task.can_update', false)
+                ->where('task.can_delete', false));
     }
 
     public function test_task_show_includes_remaining_seconds_from_my_time_including_open_entry(): void
@@ -472,6 +480,280 @@ class ProjectTaskTest extends TestCase
                 'title' => 'Client task',
                 'status' => ProjectTaskStatus::ToDo->value,
             ])
+            ->assertForbidden();
+    }
+
+    public function test_client_can_create_and_assign_task_when_client_is_allowed(): void
+    {
+        extract($this->projectWithTeamHead());
+        $this->allowClientToCreateTasks($client);
+        $assignee = User::factory()->withPrimaryTeam($team)->create();
+
+        $this->actingAs($client)
+            ->get(route('admin.projects.tasks.create', $project))
+            ->assertOk();
+
+        $this->actingAs($client)
+            ->from(route('admin.projects.tasks.index', $project))
+            ->post(route('admin.projects.tasks.store', $project), [
+                'title' => 'Client requested task',
+                'status' => ProjectTaskStatus::ToDo->value,
+                'assignee_user_id' => $assignee->id,
+            ])
+            ->assertRedirect(route('admin.projects.tasks.index', $project));
+
+        $this->assertDatabaseHas('project_tasks', [
+            'project_id' => $project->id,
+            'title' => 'Client requested task',
+            'assignee_user_id' => $assignee->id,
+            'created_by_user_id' => $client->id,
+        ]);
+    }
+
+    public function test_client_cannot_create_task_when_project_restricts_client_tasks(): void
+    {
+        extract($this->projectWithTeamHead());
+        $this->allowClientToCreateTasks($client);
+        $project->update(['client_can_create_tasks' => false]);
+
+        $this->actingAs($client)
+            ->get(route('admin.projects.tasks.create', $project))
+            ->assertForbidden();
+
+        $this->actingAs($client)
+            ->post(route('admin.projects.tasks.store', $project), [
+                'title' => 'Restricted client task',
+                'status' => ProjectTaskStatus::ToDo->value,
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('project_tasks', [
+            'project_id' => $project->id,
+            'title' => 'Restricted client task',
+        ]);
+    }
+
+    public function test_client_cannot_update_or_delete_own_task_when_project_restricts_client_tasks(): void
+    {
+        extract($this->projectWithTeamHead());
+        $this->allowClientToCreateTasks($client);
+        $project->update(['client_can_create_tasks' => false]);
+
+        $task = ProjectTask::factory()
+            ->forProject($project)
+            ->create([
+                'created_by_user_id' => $client->id,
+                'status' => ProjectTaskStatus::ToDo,
+                'title' => 'Restricted own task',
+            ]);
+
+        $this->actingAs($client)
+            ->patch(route('admin.projects.tasks.update', [$project, $task]), [
+                'title' => 'Should not change',
+                'status' => ProjectTaskStatus::ToDo->value,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($client)
+            ->delete(route('admin.projects.tasks.destroy', [$project, $task]))
+            ->assertForbidden();
+
+        $this->assertSame('Restricted own task', $task->fresh()->title);
+    }
+
+    public function test_allowed_client_cannot_create_task_on_another_allowed_clients_project(): void
+    {
+        extract($this->projectWithTeamHead());
+        $this->allowClientToCreateTasks($client);
+
+        $otherClient = User::factory()->client()->create(['can_create_tasks' => true]);
+        $otherProject = Project::factory()->create(['client_user_id' => $otherClient->id]);
+        $otherProject->teams()->sync([$team->id]);
+
+        $this->actingAs($client)
+            ->post(route('admin.projects.tasks.store', $otherProject), [
+                'title' => 'Cross client task',
+                'status' => ProjectTaskStatus::ToDo->value,
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_client_can_edit_reassign_and_delete_own_untaken_task_when_client_is_allowed(): void
+    {
+        extract($this->projectWithTeamHead());
+        $this->allowClientToCreateTasks($client);
+        $assignee = User::factory()->withPrimaryTeam($team)->create();
+        $newAssignee = User::factory()->withPrimaryTeam($team)->create();
+
+        $task = ProjectTask::factory()
+            ->forProject($project)
+            ->create([
+                'created_by_user_id' => $client->id,
+                'assignee_user_id' => $assignee->id,
+                'status' => ProjectTaskStatus::ToDo,
+                'title' => 'Original client task',
+            ]);
+
+        $this->actingAs($client)
+            ->get(route('admin.projects.tasks.edit', [$project, $task]))
+            ->assertOk();
+
+        $this->actingAs($client)
+            ->from(route('admin.projects.tasks.index', $project))
+            ->patch(route('admin.projects.tasks.update', [$project, $task]), [
+                'title' => 'Updated client task',
+                'status' => ProjectTaskStatus::ToDo->value,
+                'assignee_user_id' => $newAssignee->id,
+            ])
+            ->assertRedirect(route('admin.projects.tasks.index', $project));
+
+        $task->refresh();
+        $this->assertSame('Updated client task', $task->title);
+        $this->assertSame($newAssignee->id, $task->assignee_user_id);
+
+        $this->actingAs($client)
+            ->from(route('admin.projects.tasks.index', $project))
+            ->delete(route('admin.projects.tasks.destroy', [$project, $task]))
+            ->assertRedirect(route('admin.projects.tasks.index', $project));
+
+        $this->assertDatabaseMissing('project_tasks', ['id' => $task->id]);
+    }
+
+    public function test_client_cannot_update_or_delete_own_task_after_staff_start_work(): void
+    {
+        extract($this->projectWithTeamHead());
+        $this->allowClientToCreateTasks($client);
+
+        $inProgressTask = ProjectTask::factory()
+            ->forProject($project)
+            ->create([
+                'created_by_user_id' => $client->id,
+                'status' => ProjectTaskStatus::InProgress,
+                'title' => 'Started task',
+            ]);
+
+        $this->actingAs($client)
+            ->patch(route('admin.projects.tasks.update', [$project, $inProgressTask]), [
+                'title' => 'Should not change',
+                'status' => ProjectTaskStatus::InProgress->value,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($client)
+            ->delete(route('admin.projects.tasks.destroy', [$project, $inProgressTask]))
+            ->assertForbidden();
+
+        $timedTask = ProjectTask::factory()
+            ->forProject($project)
+            ->create([
+                'created_by_user_id' => $client->id,
+                'status' => ProjectTaskStatus::ToDo,
+                'title' => 'Timed task',
+            ]);
+
+        TaskTimeEntry::factory()
+            ->forTask($timedTask)
+            ->forUser($head)
+            ->create();
+
+        $this->actingAs($client)
+            ->patch(route('admin.projects.tasks.update', [$project, $timedTask]), [
+                'title' => 'Should not change',
+                'status' => ProjectTaskStatus::ToDo->value,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($client)
+            ->delete(route('admin.projects.tasks.destroy', [$project, $timedTask]))
+            ->assertForbidden();
+
+        $this->assertSame('Started task', $inProgressTask->fresh()->title);
+        $this->assertSame('Timed task', $timedTask->fresh()->title);
+    }
+
+    public function test_client_cannot_edit_or_delete_staff_created_task_when_client_is_allowed(): void
+    {
+        extract($this->projectWithTeamHead());
+        $this->allowClientToCreateTasks($client);
+
+        $task = ProjectTask::factory()
+            ->forProject($project)
+            ->create([
+                'created_by_user_id' => $head->id,
+                'status' => ProjectTaskStatus::ToDo,
+                'title' => 'Staff task',
+            ]);
+
+        $this->actingAs($client)
+            ->get(route('admin.projects.tasks.edit', [$project, $task]))
+            ->assertForbidden();
+
+        $this->actingAs($client)
+            ->patch(route('admin.projects.tasks.update', [$project, $task]), [
+                'title' => 'Client edit',
+                'status' => ProjectTaskStatus::ToDo->value,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($client)
+            ->delete(route('admin.projects.tasks.destroy', [$project, $task]))
+            ->assertForbidden();
+
+        $this->assertSame('Staff task', $task->fresh()->title);
+    }
+
+    public function test_client_cannot_create_edit_or_delete_tasks_on_another_clients_project(): void
+    {
+        extract($this->projectWithTeamHead());
+        $this->allowClientToCreateTasks($client);
+
+        $otherClient = User::factory()->client()->create();
+        $otherProject = Project::factory()->create(['client_user_id' => $otherClient->id]);
+        $otherProject->teams()->sync([$team->id]);
+        $otherTask = ProjectTask::factory()
+            ->forProject($otherProject)
+            ->create([
+                'created_by_user_id' => $otherClient->id,
+                'status' => ProjectTaskStatus::ToDo,
+            ]);
+
+        $this->actingAs($client)
+            ->get(route('admin.projects.tasks.create', $otherProject))
+            ->assertForbidden();
+
+        $this->actingAs($client)
+            ->post(route('admin.projects.tasks.store', $otherProject), [
+                'title' => 'Cross client task',
+                'status' => ProjectTaskStatus::ToDo->value,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($client)
+            ->patch(route('admin.projects.tasks.update', [$otherProject, $otherTask]), [
+                'title' => 'Cross client edit',
+                'status' => ProjectTaskStatus::ToDo->value,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($client)
+            ->delete(route('admin.projects.tasks.destroy', [$otherProject, $otherTask]))
+            ->assertForbidden();
+    }
+
+    public function test_client_cannot_start_timer_when_client_is_allowed(): void
+    {
+        extract($this->projectWithTeamHead());
+        $this->allowClientToCreateTasks($client);
+
+        $task = ProjectTask::factory()
+            ->forProject($project)
+            ->create([
+                'created_by_user_id' => $client->id,
+                'status' => ProjectTaskStatus::ToDo,
+            ]);
+
+        $this->actingAs($client)
+            ->post(route('admin.projects.tasks.timer.start', [$project, $task]))
             ->assertForbidden();
     }
 

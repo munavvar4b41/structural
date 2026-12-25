@@ -60,15 +60,16 @@ class TimeReportController extends Controller
             ->when($allowedProjectIds !== null, fn ($q) => $q->whereIn('project_id', $allowedProjectIds ?: [0]))
             ->when($projectFilterId !== null, fn ($q) => $q->where('project_id', $projectFilterId));
 
-        $entries = (clone $entriesQuery)
+        $allEntries = (clone $entriesQuery)
             ->with(['project:id,name,code', 'task:id,title,project_id,parent_project_task_id'])
             ->orderByDesc('started_at')
-            ->limit(50)
             ->get();
 
-        $perDay = $this->aggregatePerDay($entries, $reportAt);
-        $perProject = $this->aggregatePerProject($entries, $reportAt);
-        $perTask = $this->aggregatePerTask($entries, $reportAt);
+        $listedEntries = $allEntries->take(50);
+
+        $perDay = $this->aggregatePerDay($allEntries, $reportAt);
+        $perProject = $this->aggregatePerProject($allEntries, $reportAt);
+        $perTask = $this->aggregatePerTask($allEntries, $reportAt);
 
         return Inertia::render('admin/time-report/Index', [
             'filters' => [
@@ -89,12 +90,12 @@ class TimeReportController extends Controller
             'per_project' => $perProject,
             'per_task' => $perTask,
             'totals' => [
-                'seconds' => $entries->sum(
+                'seconds' => $allEntries->sum(
                     fn (TaskTimeEntry $e): int => $this->effectiveDurationSeconds($e, $reportAt),
                 ),
-                'entries' => $entries->count(),
+                'entries' => $allEntries->count(),
             ],
-            'entries' => $entries->map(fn (TaskTimeEntry $e): array => [
+            'entries' => $listedEntries->map(fn (TaskTimeEntry $e): array => [
                 'id' => $e->id,
                 'project_id' => $e->project_id,
                 'project_name' => $e->project?->name,

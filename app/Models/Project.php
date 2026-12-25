@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'code', 'description', 'client_user_id', 'lead_user_id', 'estimation_required'])]
+#[Fillable(['name', 'code', 'description', 'client_user_id', 'lead_user_id', 'estimation_required', 'client_can_create_tasks'])]
 #[Hidden(['password_kdf_salt', 'password_verifier_nonce', 'password_verifier_ciphertext'])]
 class Project extends Model
 {
@@ -27,6 +27,7 @@ class Project extends Model
     {
         return [
             'estimation_required' => 'boolean',
+            'client_can_create_tasks' => 'boolean',
         ];
     }
 
@@ -114,7 +115,7 @@ class Project extends Model
     {
         return is_string($this->password_kdf_salt) && $this->password_kdf_salt !== '';
     }
-    
+
     /**
      * @return HasMany<ProjectNote, $this>
      */

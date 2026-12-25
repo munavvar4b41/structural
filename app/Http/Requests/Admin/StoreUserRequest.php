@@ -18,6 +18,14 @@ class StoreUserRequest extends FormRequest
         return $this->user()?->can('create', User::class) ?? false;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'can_create_tasks' => $this->input('role') === UserRole::Client->value
+                && $this->boolean('can_create_tasks'),
+        ]);
+    }
+
     /**
      * @return array<string, array<int, ValidationRule|string>>
      */
@@ -35,6 +43,7 @@ class StoreUserRequest extends FormRequest
             'primary_team_id' => ['required', 'integer', Rule::exists(Team::class, 'id')],
             'team_ids' => ['nullable', 'array'],
             'team_ids.*' => ['integer', 'distinct', Rule::exists(Team::class, 'id')],
+            'can_create_tasks' => ['required', 'boolean'],
         ];
     }
 

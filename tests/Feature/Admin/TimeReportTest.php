@@ -248,6 +248,36 @@ class TimeReportTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_totals_include_all_entries_when_detail_list_is_capped(): void
+    {
+        ['staff' => $staff, 'task' => $task] = $this->setupProjectWithTask();
+
+        $day = Carbon::parse('2026-05-07 08:00:00');
+
+        for ($i = 0; $i < 51; $i++) {
+            $startedAt = $day->copy()->addMinutes($i * 10);
+            $endedAt = $startedAt->copy()->addMinutes(5);
+
+            TaskTimeEntry::factory()
+                ->forTask($task)
+                ->forUser($staff)
+                ->between($startedAt, $endedAt)
+                ->create();
+        }
+
+        $this->actingAs($staff)
+            ->get(route('admin.time-report.index', ['from' => '2026-05-07', 'to' => '2026-05-07']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/time-report/Index')
+                ->where('totals.entries', 51)
+                ->where('totals.seconds', 51 * 5 * 60)
+                ->has('entries', 50)
+                ->where('per_day.0.total_seconds', 51 * 5 * 60)
+                ->where('per_project.0.total_seconds', 51 * 5 * 60)
+                ->where('per_task.0.total_seconds', 51 * 5 * 60));
+    }
+
     public function test_per_task_rolls_up_child_entries_to_parent(): void
     {
         ['staff' => $staff, 'head' => $head, 'project' => $project] = $this->setupProjectWithTask();

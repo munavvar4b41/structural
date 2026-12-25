@@ -28,6 +28,8 @@ type UserRow = {
     email: string;
     role: string;
     email_verified_at: string | null;
+    can_update: boolean;
+    can_delete: boolean;
 };
 
 type PaginationLink = {
@@ -228,11 +230,13 @@ function roleLabel(role: string): string {
                     <DataTableTd label="Actions" class="text-left md:text-right">
                         <div class="flex gap-1 justify-start md:justify-end">
                             <TableIconAction
+                                v-if="row.can_update"
                                 icon="pencil"
                                 label="Edit"
                                 :href="usersEdit.url(row.id)"
                             />
                             <TableIconAction
+                                v-if="row.can_delete"
                                 icon="trash"
                                 label="Delete"
                                 destructive

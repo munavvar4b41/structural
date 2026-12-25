@@ -37,6 +37,12 @@ class UpdateProjectRequest extends FormRequest
         if (! $this->has('estimation_required')) {
             $this->merge(['estimation_required' => false]);
         }
+
+        if ($this->has('client_can_create_tasks')) {
+            $this->merge([
+                'client_can_create_tasks' => $this->boolean('client_can_create_tasks'),
+            ]);
+        }
     }
 
     /**
@@ -62,6 +68,7 @@ class UpdateProjectRequest extends FormRequest
             'team_ids.*' => ['required', 'integer', Rule::exists(Team::class, 'id')],
             'lead_user_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
             'estimation_required' => ['sometimes', 'boolean'],
+            'client_can_create_tasks' => ['sometimes', 'boolean'],
         ];
     }
 

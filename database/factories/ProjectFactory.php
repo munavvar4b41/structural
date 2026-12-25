@@ -25,6 +25,7 @@ class ProjectFactory extends Factory
             'description' => fake()->optional()->sentence(),
             'client_user_id' => User::factory()->client(),
             'lead_user_id' => null,
+            'client_can_create_tasks' => true,
         ];
     }
 

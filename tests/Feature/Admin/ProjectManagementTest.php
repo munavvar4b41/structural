@@ -123,6 +123,7 @@ class ProjectManagementTest extends TestCase
         $this->assertSame($clientUser->id, $project->client_user_id);
         $this->assertSame(2, $project->teams()->count());
         $this->assertSame($teamHead->id, $project->lead_user_id);
+        $this->assertTrue($project->client_can_create_tasks);
 
         $this->actingAs($teamHead)
             ->put(route('admin.projects.update', $project), [
@@ -138,6 +139,19 @@ class ProjectManagementTest extends TestCase
         $this->assertSame('Platform Revamp Updated', $project?->name);
         $this->assertSame(1, $project?->teams()->count());
         $this->assertSame($teamHead->id, $project?->lead_user_id);
+
+        $this->actingAs($teamHead)
+            ->put(route('admin.projects.update', $project), [
+                'name' => 'Platform Revamp Updated',
+                'code' => 'PRJ-101',
+                'description' => 'Updated milestone',
+                'client_user_id' => $clientUser->id,
+                'team_ids' => [$teamA->id],
+                'client_can_create_tasks' => false,
+            ])
+            ->assertRedirect(route('admin.projects.index'));
+
+        $this->assertFalse($project->fresh()?->client_can_create_tasks);
 
         $this->actingAs($teamHead)
             ->delete(route('admin.projects.destroy', $project))

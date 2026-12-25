@@ -17,7 +17,7 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['name', 'email', 'password', 'role', 'primary_team_id', 'dashboard_task_preferences'])]
+#[Fillable(['name', 'email', 'password', 'role', 'primary_team_id', 'dashboard_task_preferences', 'can_create_tasks'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -34,6 +34,7 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     protected $appends = [
         'can_manage_company_settings',
+        'can_manage_admin_settings',
         'can_manage_users',
         'can_manage_projects',
         'can_view_projects',
@@ -56,12 +57,18 @@ class User extends Authenticatable implements MustVerifyEmail
             'two_factor_confirmed_at' => 'datetime',
             'role' => UserRole::class,
             'dashboard_task_preferences' => 'array',
+            'can_create_tasks' => 'boolean',
         ];
     }
 
     public function canManageCompanySettings(): bool
     {
         return $this->role->canManageCompanySettings();
+    }
+
+    public function canManageAdminSettings(): bool
+    {
+        return $this->role->canManageAdminSettings();
     }
 
     public function canManageUsers(): bool
@@ -97,6 +104,11 @@ class User extends Authenticatable implements MustVerifyEmail
     public function getCanManageCompanySettingsAttribute(): bool
     {
         return $this->canManageCompanySettings();
+    }
+
+    public function getCanManageAdminSettingsAttribute(): bool
+    {
+        return $this->canManageAdminSettings();
     }
 
     public function getCanManageUsersAttribute(): bool

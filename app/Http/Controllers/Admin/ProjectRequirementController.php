@@ -359,7 +359,7 @@ class ProjectRequirementController extends Controller
     {
         $tasks = $requirement->tasks()
             ->with(['assignee:id,name,email', 'tags'])
-            ->withCount('children')
+            ->withCount(['children', 'timeEntries'])
             ->get();
 
         $rows = [];

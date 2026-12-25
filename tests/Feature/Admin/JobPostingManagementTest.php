@@ -85,6 +85,29 @@ class JobPostingManagementTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_update_job_posting_slug(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $posting = JobPosting::factory()->create([
+            'created_by_user_id' => $admin->id,
+            'slug' => 'old-slug',
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.job-postings.update', $posting), [
+                'title' => $posting->title,
+                'slug' => 'New Public Slug',
+                'location' => $posting->location,
+                'employment_type' => $posting->employment_type->value,
+                'description' => $posting->description,
+                'requirements' => $posting->requirements,
+                'status' => $posting->status->value,
+            ])
+            ->assertRedirect(route('admin.job-postings.index'));
+
+        $this->assertSame('new-public-slug', $posting->fresh()->slug);
+    }
+
     public function test_admin_can_delete_job_posting(): void
     {
         $admin = User::factory()->admin()->create();

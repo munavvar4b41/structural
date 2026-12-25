@@ -210,6 +210,7 @@ class ProjectController extends Controller
                 'lead_user_id' => $project->lead_user_id,
                 'team_ids' => $project->teams()->pluck('teams.id')->all(),
                 'estimation_required' => $project->estimation_required,
+                'client_can_create_tasks' => $project->client_can_create_tasks,
             ],
             'teams' => $this->teamsPayload(),
             'clients' => $this->clientsPayload(),

@@ -38,6 +38,8 @@ use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\Admin\TimeReportController;
 use App\Http\Controllers\Admin\UnderstandingReviewController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Middleware\EnsureCanManageAdminSettings;
+use App\Http\Middleware\EnsureCanManageCareers;
 use App\Http\Middleware\EnsureCanManageCompanySettings;
 use App\Http\Middleware\EnsureCanManageUsers;
 use Illuminate\Support\Facades\Route;
@@ -48,24 +50,24 @@ Route::middleware(EnsureCanManageCompanySettings::class)
         Route::patch('company', [CompanySettingsController::class, 'update'])->name('update');
     });
 
-Route::middleware(EnsureCanManageCompanySettings::class)
+Route::middleware(EnsureCanManageAdminSettings::class)
     ->name('leave-settings.')->group(function (): void {
         Route::get('leave-settings', [LeaveSettingsController::class, 'edit'])->name('edit');
         Route::patch('leave-settings', [LeaveSettingsController::class, 'update'])->name('update');
     });
 
-Route::middleware(EnsureCanManageCompanySettings::class)
+Route::middleware(EnsureCanManageAdminSettings::class)
     ->name('careers-settings.')->group(function (): void {
         Route::get('careers-settings', [CareersSettingsController::class, 'edit'])->name('edit');
         Route::patch('careers-settings', [CareersSettingsController::class, 'update'])->name('update');
     });
 
-Route::middleware(EnsureCanManageCompanySettings::class)
+Route::middleware(EnsureCanManageAdminSettings::class)
     ->group(function (): void {
         Route::resource('task-tags', TaskTagController::class)->except(['show']);
     });
 
-Route::middleware(EnsureCanManageCompanySettings::class)
+Route::middleware(EnsureCanManageCareers::class)
     ->group(function (): void {
         Route::resource('job-postings', JobPostingController::class)->except(['show']);
         Route::get('job-postings/{jobPosting}/applications', [JobApplicationController::class, 'index'])

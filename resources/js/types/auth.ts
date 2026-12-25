@@ -4,6 +4,7 @@ export type User = {
     email: string;
     role: string;
     can_manage_company_settings: boolean;
+    can_manage_admin_settings: boolean;
     can_manage_users: boolean;
     can_manage_projects: boolean;
     can_view_projects: boolean;

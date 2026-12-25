@@ -10,7 +10,7 @@ class UpdateLeaveSettingsRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null && $this->user()->canManageCompanySettings();
+        return $this->user() !== null && $this->user()->canManageAdminSettings();
     }
 
     protected function prepareForValidation(): void

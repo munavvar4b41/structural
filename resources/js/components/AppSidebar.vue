@@ -227,13 +227,16 @@ const navGroups = computed((): NavGroup[] => {
     const settingsItems: NavItem[] = [];
 
     if (user?.can_manage_company_settings) {
+        settingsItems.push({
+            title: 'Company settings',
+            href: adminCompanyEdit(),
+            icon: Building2,
+            activeMatch: 'prefix',
+        });
+    }
+
+    if (user?.can_manage_admin_settings) {
         settingsItems.push(
-            {
-                title: 'Company settings',
-                href: adminCompanyEdit(),
-                icon: Building2,
-                activeMatch: 'prefix',
-            },
             {
                 title: 'Leave emails',
                 href: adminLeaveSettingsEdit(),

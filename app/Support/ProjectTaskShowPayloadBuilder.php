@@ -36,7 +36,7 @@ class ProjectTaskShowPayloadBuilder
             ->orderBy('sort_order')
             ->orderBy('id')
             ->with(['assignee:id,name,email', 'requirement:id,title', 'tags'])
-            ->withCount('children')
+            ->withCount(['children', 'timeEntries'])
             ->get();
 
         return [

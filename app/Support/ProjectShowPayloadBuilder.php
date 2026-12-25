@@ -63,7 +63,7 @@ class ProjectShowPayloadBuilder
 
         $tasksCollection = $project->tasks()
             ->with(['assignee:id,name,email', 'requirement:id,title', 'tags'])
-            ->withCount('children')
+            ->withCount(['children', 'timeEntries'])
             ->limit(self::LIST_LIMIT)
             ->get();
 

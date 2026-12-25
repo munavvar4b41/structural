@@ -31,11 +31,11 @@ class UserController extends Controller
         $verifiedQuery = $request->query('verified');
         $verifiedFilter = is_string($verifiedQuery) ? $verifiedQuery : '';
 
-        $assignableRoleValues = $actor !== null
-            ? UserRole::assignableRoleValuesForActor($actor)
+        $filterableRoleValues = $actor !== null
+            ? UserRole::filterableRoleValuesForActor($actor)
             : [];
 
-        $roleApplied = $roleFilter !== '' && in_array($roleFilter, $assignableRoleValues, true);
+        $roleApplied = $roleFilter !== '' && in_array($roleFilter, $filterableRoleValues, true);
 
         $teamId = null;
         if ($teamQuery !== null && $teamQuery !== '') {
@@ -67,15 +67,19 @@ class UserController extends Controller
             ->orderBy('name')
             ->paginate(15)
             ->withQueryString()
-            ->through(static fn (User $user): array => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'role' => $user->role->value,
-                'email_verified_at' => $user->email_verified_at?->toIso8601String(),
-            ]);
+            ->through(function (User $user) use ($actor): array {
+                return [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'role' => $user->role->value,
+                    'email_verified_at' => $user->email_verified_at?->toIso8601String(),
+                    'can_update' => $actor !== null && $actor->can('update', $user),
+                    'can_delete' => $actor !== null && $actor->can('delete', $user),
+                ];
+            });
 
-        $roleOptions = collect($assignableRoleValues)
+        $roleOptions = collect($filterableRoleValues)
             ->map(static function (string $value): array {
                 $enum = UserRole::from($value);
 
@@ -122,6 +126,7 @@ class UserController extends Controller
         $teamIds = $this->normalizedTeamIds($payload);
 
         $user = User::query()->create($payload);
+        $user->markEmailAsVerified();
         $user->teams()->sync($teamIds);
 
         return to_route('admin.users.index')->with('toast', 'User created.');
@@ -139,6 +144,7 @@ class UserController extends Controller
                 'role' => $user->role->value,
                 'primary_team_id' => $user->primary_team_id,
                 'team_ids' => $user->teams()->pluck('teams.id')->all(),
+                'can_create_tasks' => $user->can_create_tasks,
             ],
             'assignableRoles' => $this->assignableRolesPayload($request),
             'teams' => $this->teamsPayload(),

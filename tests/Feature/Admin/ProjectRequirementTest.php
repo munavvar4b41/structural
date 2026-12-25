@@ -91,6 +91,24 @@ class ProjectRequirementTest extends TestCase
                 ->where('can_create_tasks', false));
     }
 
+    public function test_client_on_requirement_show_can_create_tasks_when_client_is_allowed(): void
+    {
+        $team = Team::factory()->create();
+        $client = User::factory()->client()->create(['can_create_tasks' => true]);
+        $project = Project::factory()->create(['client_user_id' => $client->id]);
+        $project->teams()->sync([$team->id]);
+        $requirement = ProjectRequirement::factory()->create([
+            'project_id' => $project->id,
+            'created_by_user_id' => $client->id,
+        ]);
+
+        $this->actingAs($client)
+            ->get(route('admin.projects.requirements.show', [$project, $requirement]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('can_create_tasks', true));
+    }
+
     public function test_show_returns_404_when_requirement_belongs_to_other_project(): void
     {
         $team = Team::factory()->create();

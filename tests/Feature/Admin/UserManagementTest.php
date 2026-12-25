@@ -145,6 +145,80 @@ class UserManagementTest extends TestCase
             ->assertSessionHasErrors('role');
     }
 
+    public function test_admin_cannot_store_user_with_admin_role(): void
+    {
+        $admin = User::factory()->admin()->withPrimaryTeam()->create();
+
+        $this->actingAs($admin)
+            ->post(route('admin.users.store'), $this->validUserPayload([
+                'email' => 'peer-admin@example.com',
+                'role' => UserRole::Admin->value,
+            ]))
+            ->assertSessionHasErrors('role');
+
+        $this->assertDatabaseMissing('users', [
+            'email' => 'peer-admin@example.com',
+        ]);
+    }
+
+    public function test_admin_cannot_edit_another_admin_user(): void
+    {
+        $admin = User::factory()->admin()->withPrimaryTeam()->create();
+        $peer = User::factory()->admin()->create();
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.edit', $peer))
+            ->assertForbidden();
+    }
+
+    public function test_admin_cannot_update_another_admin_user(): void
+    {
+        $admin = User::factory()->admin()->withPrimaryTeam()->create();
+        $peer = User::factory()->admin()->create(['name' => 'Peer Admin']);
+        $teamId = Team::factory()->create()->id;
+
+        $this->actingAs($admin)
+            ->put(route('admin.users.update', $peer), [
+                'name' => 'Hacked Admin',
+                'email' => $peer->email,
+                'role' => UserRole::Staff->value,
+                'primary_team_id' => $teamId,
+                'team_ids' => [$teamId],
+            ])
+            ->assertForbidden();
+
+        $this->assertSame('Peer Admin', $peer->fresh()->name);
+        $this->assertSame(UserRole::Admin, $peer->fresh()->role);
+    }
+
+    public function test_admin_cannot_delete_another_admin_user(): void
+    {
+        $admin = User::factory()->admin()->withPrimaryTeam()->create();
+        $peer = User::factory()->admin()->create();
+
+        $this->actingAs($admin)
+            ->delete(route('admin.users.destroy', $peer))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('users', ['id' => $peer->id]);
+    }
+
+    public function test_admin_create_form_lists_only_roles_below_admin(): void
+    {
+        $admin = User::factory()->admin()->withPrimaryTeam()->create();
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.create'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/users/Create')
+                ->where('assignableRoles', [
+                    ['value' => UserRole::TeamHead->value, 'label' => UserRole::TeamHead->label()],
+                    ['value' => UserRole::Staff->value, 'label' => UserRole::Staff->label()],
+                    ['value' => UserRole::Client->value, 'label' => UserRole::Client->label()],
+                ]));
+    }
+
     public function test_super_admin_can_store_user_with_super_admin_role(): void
     {
         $actor = User::factory()->superAdmin()->withPrimaryTeam()->create();
@@ -173,10 +247,47 @@ class UserManagementTest extends TestCase
             ]))
             ->assertRedirect(route('admin.users.index'));
 
-        $this->assertDatabaseHas('users', [
-            'email' => 'staffuser@example.com',
-            'role' => UserRole::Staff->value,
-        ]);
+        $created = User::query()->where('email', 'staffuser@example.com')->first();
+
+        $this->assertNotNull($created);
+        $this->assertSame(UserRole::Staff, $created->role);
+        $this->assertNotNull($created->email_verified_at);
+    }
+
+    public function test_admin_can_allow_a_client_to_create_tasks(): void
+    {
+        $admin = User::factory()->admin()->withPrimaryTeam()->create();
+
+        $this->actingAs($admin)
+            ->post(route('admin.users.store'), $this->validUserPayload([
+                'email' => 'clientuser@example.com',
+                'role' => UserRole::Client->value,
+                'can_create_tasks' => true,
+            ]))
+            ->assertRedirect(route('admin.users.index'));
+
+        $created = User::query()->where('email', 'clientuser@example.com')->first();
+
+        $this->assertNotNull($created);
+        $this->assertSame(UserRole::Client, $created->role);
+        $this->assertTrue($created->can_create_tasks);
+    }
+
+    public function test_staff_user_cannot_be_allowed_to_create_client_tasks(): void
+    {
+        $admin = User::factory()->admin()->withPrimaryTeam()->create();
+
+        $this->actingAs($admin)
+            ->post(route('admin.users.store'), $this->validUserPayload([
+                'email' => 'staffcannotcreate@example.com',
+                'can_create_tasks' => true,
+            ]))
+            ->assertRedirect(route('admin.users.index'));
+
+        $created = User::query()->where('email', 'staffcannotcreate@example.com')->first();
+
+        $this->assertNotNull($created);
+        $this->assertFalse($created->can_create_tasks);
     }
 
     public function test_admin_can_update_staff_user(): void
@@ -309,5 +420,32 @@ class UserManagementTest extends TestCase
                 ->where('filters.role', UserRole::Staff->value)
                 ->where('filters.team_id', (string) $team->id)
                 ->where('filters.verified', 'verified'));
+    }
+
+    public function test_admin_users_index_hides_actions_for_admin_and_super_admin_rows(): void
+    {
+        $admin = User::factory()->admin()->withPrimaryTeam()->create();
+        $peer = User::factory()->admin()->create(['name' => 'Peer Admin']);
+        $super = User::factory()->superAdmin()->create(['name' => 'Root Admin']);
+        $staff = User::factory()->create(['name' => 'Staff Member']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/users/Index')
+                ->where(
+                    'users.data',
+                    function (Collection $rows) use ($peer, $super, $staff): bool {
+                        $byId = $rows->keyBy('id');
+
+                        return $byId[$peer->id]['can_update'] === false
+                            && $byId[$peer->id]['can_delete'] === false
+                            && $byId[$super->id]['can_update'] === false
+                            && $byId[$super->id]['can_delete'] === false
+                            && $byId[$staff->id]['can_update'] === true
+                            && $byId[$staff->id]['can_delete'] === true;
+                    },
+                ));
     }
 }

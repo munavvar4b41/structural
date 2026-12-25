@@ -141,7 +141,7 @@ class ProjectTaskController extends Controller
             $tasksCollection = $project->tasks()
                 ->whereIn('id', $expandedIds)
                 ->with(['assignee:id,name,email', 'requirement:id,title', 'tags'])
-                ->withCount('children')
+                ->withCount(['children', 'timeEntries'])
                 ->get();
         }
 
@@ -155,7 +155,7 @@ class ProjectTaskController extends Controller
             $visibleRows,
         ));
         $visibleTasks->load(['assignee:id,name,email', 'requirement:id,title', 'tags'])
-            ->loadCount('children');
+            ->loadCount(['children', 'timeEntries']);
 
         $transferredRequirementIds = $visibleTasks
             ->pluck('project_requirement_id')

@@ -54,7 +54,10 @@ class UserPolicy
             return false;
         }
 
-        if ($user->role === UserRole::SuperAdmin && $actor->role !== UserRole::SuperAdmin) {
+        if (
+            in_array($user->role, [UserRole::SuperAdmin, UserRole::Admin], true)
+            && $actor->role !== UserRole::SuperAdmin
+        ) {
             return false;
         }
 

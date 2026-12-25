@@ -40,6 +40,7 @@ type ProjectPayload = {
     lead_user_id: number | null;
     team_ids: number[];
     estimation_required: boolean;
+    client_can_create_tasks: boolean;
 };
 
 const props = withDefaults(
@@ -59,6 +60,7 @@ const leadUserId = ref(
 );
 
 const estimationRequired = ref(props.project.estimation_required);
+const clientCanCreateTasks = ref(props.project.client_can_create_tasks);
 
 const teamOptions = computed(() =>
     props.teams.map((t) => ({ value: String(t.value), label: t.label })),
@@ -114,6 +116,7 @@ defineOptions({
             v-slot="{ errors, processing, recentlySuccessful }">
             <input type="hidden" name="lead_user_id" :value="leadUserId" />
             <input type="hidden" name="estimation_required" :value="estimationRequired ? '1' : '0'" />
+            <input type="hidden" name="client_can_create_tasks" :value="clientCanCreateTasks ? '1' : '0'" />
 
             <GlassCard class="p-6">
                 <div class="mb-6 space-y-1">
@@ -178,6 +181,21 @@ defineOptions({
                                 (minutes) to complete the work.
                             </p>
                             <InputError :message="errors.estimation_required" />
+                        </div>
+                    </div>
+                    <div class="flex gap-3 rounded-lg border border-border p-4">
+                        <input id="client_can_create_tasks" v-model="clientCanCreateTasks" type="checkbox"
+                            class="mt-1 size-4 shrink-0 rounded border border-input text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50" />
+                        <div class="grid gap-1">
+                            <Label for="client_can_create_tasks" class="cursor-pointer font-medium">
+                                Allow client to create tasks
+                            </Label>
+                            <p class="text-sm text-muted-foreground">
+                                Turn this off to restrict the client from creating, editing,
+                                or deleting tasks on this project. The client user must also
+                                be allowed to create tasks.
+                            </p>
+                            <InputError :message="errors.client_can_create_tasks" />
                         </div>
                     </div>
                 </div>

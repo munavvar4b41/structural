@@ -3,7 +3,9 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\User;
+use App\Settings\CareersSettings;
 use App\Settings\CompanySettings;
+use App\Settings\LeaveSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -48,13 +50,13 @@ class CompanySettingsTest extends TestCase
                 ->where('company.work_day_end_time', '17:00'));
     }
 
-    public function test_admin_can_view_company_settings(): void
+    public function test_admin_cannot_view_company_settings(): void
     {
         $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->get(route('admin.company.edit'))
-            ->assertOk();
+            ->assertForbidden();
     }
 
     public function test_team_head_cannot_view_company_settings(): void
@@ -84,9 +86,24 @@ class CompanySettingsTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_admin_can_update_company_settings(): void
+    public function test_admin_cannot_update_company_settings(): void
     {
         $user = User::factory()->admin()->create();
+        $originalName = app(CompanySettings::class)->name;
+
+        $this->actingAs($user)
+            ->patch(route('admin.company.update'), $this->validCompanyPayload([
+                'name' => 'Updated Org Name',
+                'email_domain' => 'example.org',
+            ]))
+            ->assertForbidden();
+
+        $this->assertSame($originalName, app(CompanySettings::class)->name);
+    }
+
+    public function test_super_admin_can_update_company_settings(): void
+    {
+        $user = User::factory()->superAdmin()->create();
 
         $this->actingAs($user)
             ->patch(route('admin.company.update'), $this->validCompanyPayload([
@@ -101,9 +118,9 @@ class CompanySettingsTest extends TestCase
         $this->assertSame('example.org', $settings->email_domain);
     }
 
-    public function test_admin_can_update_working_hours(): void
+    public function test_super_admin_can_update_working_hours(): void
     {
-        $user = User::factory()->admin()->create();
+        $user = User::factory()->superAdmin()->create();
 
         $this->actingAs($user)
             ->patch(route('admin.company.update'), $this->validCompanyPayload([
@@ -116,6 +133,75 @@ class CompanySettingsTest extends TestCase
 
         $this->assertSame('08:30', $settings->work_day_start_time);
         $this->assertSame('18:00', $settings->work_day_end_time);
+    }
+
+    public function test_admin_cannot_view_leave_and_careers_settings_and_task_tags(): void
+    {
+        $user = User::factory()->admin()->withPrimaryTeam()->create();
+
+        $this->actingAs($user)
+            ->get(route('admin.leave-settings.edit'))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->get(route('admin.careers-settings.edit'))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->get(route('admin.task-tags.index'))
+            ->assertForbidden();
+    }
+
+    public function test_super_admin_can_view_leave_and_careers_settings_and_task_tags(): void
+    {
+        $user = User::factory()->superAdmin()->withPrimaryTeam()->create();
+
+        $this->actingAs($user)
+            ->get(route('admin.leave-settings.edit'))
+            ->assertOk();
+
+        $this->actingAs($user)
+            ->get(route('admin.careers-settings.edit'))
+            ->assertOk();
+
+        $this->actingAs($user)
+            ->get(route('admin.task-tags.index'))
+            ->assertOk();
+    }
+
+    public function test_admin_can_still_manage_users_and_job_postings(): void
+    {
+        $user = User::factory()->admin()->withPrimaryTeam()->create();
+
+        $this->actingAs($user)
+            ->get(route('admin.users.index'))
+            ->assertOk();
+
+        $this->actingAs($user)
+            ->get(route('admin.job-postings.index'))
+            ->assertOk();
+    }
+
+    public function test_admin_cannot_update_leave_and_careers_settings(): void
+    {
+        $user = User::factory()->admin()->withPrimaryTeam()->create();
+        $originalLeaveEmails = app(LeaveSettings::class)->notification_emails;
+        $originalCareersEmails = app(CareersSettings::class)->notification_emails;
+
+        $this->actingAs($user)
+            ->patch(route('admin.leave-settings.update'), [
+                'notification_emails_text' => 'blocked-leave@example.com',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->patch(route('admin.careers-settings.update'), [
+                'notification_emails_text' => 'blocked-careers@example.com',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame($originalLeaveEmails, app(LeaveSettings::class)->notification_emails);
+        $this->assertSame($originalCareersEmails, app(CareersSettings::class)->notification_emails);
     }
 
     public function test_company_settings_rejects_end_before_start(): void

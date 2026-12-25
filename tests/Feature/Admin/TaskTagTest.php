@@ -30,12 +30,21 @@ class TaskTagTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_admin_can_view_tags_index(): void
+    public function test_admin_cannot_view_tags_index(): void
     {
         $admin = User::factory()->admin()->withPrimaryTeam()->create();
-        TaskTag::factory()->create(['name' => 'High', 'sort_order' => 1]);
 
         $this->actingAs($admin)
+            ->get(route('admin.task-tags.index'))
+            ->assertForbidden();
+    }
+
+    public function test_super_admin_can_view_tags_index(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->withPrimaryTeam()->create();
+        TaskTag::factory()->create(['name' => 'High', 'sort_order' => 1]);
+
+        $this->actingAs($superAdmin)
             ->get(route('admin.task-tags.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
@@ -44,11 +53,29 @@ class TaskTagTest extends TestCase
                 ->where('tags.data.0.name', 'High'));
     }
 
-    public function test_admin_can_store_tag(): void
+    public function test_admin_cannot_store_tag(): void
     {
         $admin = User::factory()->admin()->withPrimaryTeam()->create();
 
         $this->actingAs($admin)
+            ->post(route('admin.task-tags.store'), [
+                'name' => 'Urgent',
+                'color' => TaskTagColor::Red->value,
+                'shade' => TaskTagShade::Dark->value,
+                'sort_order' => 1,
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('task_tags', [
+            'name' => 'Urgent',
+        ]);
+    }
+
+    public function test_super_admin_can_store_tag(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->withPrimaryTeam()->create();
+
+        $this->actingAs($superAdmin)
             ->post(route('admin.task-tags.store'), [
                 'name' => 'Urgent',
                 'color' => TaskTagColor::Red->value,
@@ -65,11 +92,11 @@ class TaskTagTest extends TestCase
         ]);
     }
 
-    public function test_admin_cannot_store_tag_with_invalid_color(): void
+    public function test_super_admin_cannot_store_tag_with_invalid_color(): void
     {
-        $admin = User::factory()->admin()->withPrimaryTeam()->create();
+        $superAdmin = User::factory()->superAdmin()->withPrimaryTeam()->create();
 
-        $this->actingAs($admin)
+        $this->actingAs($superAdmin)
             ->post(route('admin.task-tags.store'), [
                 'name' => 'Urgent',
                 'color' => 'magenta',
@@ -83,7 +110,7 @@ class TaskTagTest extends TestCase
         ]);
     }
 
-    public function test_admin_can_update_tag(): void
+    public function test_admin_cannot_update_tag(): void
     {
         $admin = User::factory()->admin()->withPrimaryTeam()->create();
         $tag = TaskTag::factory()->create([
@@ -100,6 +127,28 @@ class TaskTagTest extends TestCase
                 'shade' => TaskTagShade::Dark->value,
                 'sort_order' => 3,
             ])
+            ->assertForbidden();
+
+        $this->assertSame('Old', $tag->fresh()?->name);
+    }
+
+    public function test_super_admin_can_update_tag(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->withPrimaryTeam()->create();
+        $tag = TaskTag::factory()->create([
+            'name' => 'Old',
+            'color' => TaskTagColor::Blue,
+            'shade' => TaskTagShade::Light,
+            'sort_order' => 2,
+        ]);
+
+        $this->actingAs($superAdmin)
+            ->put(route('admin.task-tags.update', $tag), [
+                'name' => 'Medium',
+                'color' => TaskTagColor::Amber->value,
+                'shade' => TaskTagShade::Dark->value,
+                'sort_order' => 3,
+            ])
             ->assertRedirect(route('admin.task-tags.index'));
 
         $tag->refresh();
@@ -110,25 +159,37 @@ class TaskTagTest extends TestCase
         $this->assertSame(3, $tag->sort_order);
     }
 
-    public function test_admin_can_delete_unused_tag(): void
+    public function test_admin_cannot_delete_unused_tag(): void
     {
         $admin = User::factory()->admin()->withPrimaryTeam()->create();
         $tag = TaskTag::factory()->create();
 
         $this->actingAs($admin)
             ->delete(route('admin.task-tags.destroy', $tag))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('task_tags', ['id' => $tag->id]);
+    }
+
+    public function test_super_admin_can_delete_unused_tag(): void
+    {
+        $superAdmin = User::factory()->superAdmin()->withPrimaryTeam()->create();
+        $tag = TaskTag::factory()->create();
+
+        $this->actingAs($superAdmin)
+            ->delete(route('admin.task-tags.destroy', $tag))
             ->assertRedirect(route('admin.task-tags.index'));
 
         $this->assertDatabaseMissing('task_tags', ['id' => $tag->id]);
     }
 
-    public function test_admin_cannot_delete_tag_while_tasks_use_it(): void
+    public function test_super_admin_cannot_delete_tag_while_tasks_use_it(): void
     {
-        $admin = User::factory()->admin()->withPrimaryTeam()->create();
+        $superAdmin = User::factory()->superAdmin()->withPrimaryTeam()->create();
         $tag = TaskTag::factory()->create();
         ProjectTask::factory()->create()->tags()->attach($tag);
 
-        $this->actingAs($admin)
+        $this->actingAs($superAdmin)
             ->delete(route('admin.task-tags.destroy', $tag))
             ->assertSessionHasErrors('tag');
 

@@ -6,6 +6,7 @@ import DataTableTh from '@/components/dashboard/DataTableTh.vue';
 import PageHeader from '@/components/dashboard/PageHeader.vue';
 import FormSelect from '@/components/FormSelect.vue';
 import TableIconAction from '@/components/TableIconAction.vue';
+import { Button } from '@/components/ui/button';
 import { routerReloadOnly, stripFilterParams } from '@/composables/useServerFilters';
 import { show as jobApplicationsShow } from '@/routes/admin/job-applications/index';
 import {

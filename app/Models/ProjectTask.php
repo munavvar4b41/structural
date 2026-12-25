@@ -120,6 +120,28 @@ class ProjectTask extends Model
     }
 
     /**
+     * Staff have taken the task once work has started: status moved past to-do,
+     * or any time has been logged.
+     */
+    public function staffHasTaken(): bool
+    {
+        if (in_array($this->status, [
+            ProjectTaskStatus::InProgress,
+            ProjectTaskStatus::Blocked,
+            ProjectTaskStatus::Review,
+            ProjectTaskStatus::Done,
+        ], true)) {
+            return true;
+        }
+
+        if (array_key_exists('time_entries_count', $this->getAttributes())) {
+            return (int) $this->time_entries_count > 0;
+        }
+
+        return $this->timeEntries()->exists();
+    }
+
+    /**
      * @return HasMany<ProjectTaskReview, $this>
      */
     public function reviews(): HasMany
